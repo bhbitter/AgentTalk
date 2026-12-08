@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentTalk - AI roundtable</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">A<span>AgentTalk</span></a><span class="local-badge">LOCAL WORKSPACE</span></header>
+  <main>
+    <section class="intro"><p class="eyebrow">DIFFERENT MODELS. ONE CONVERSATION.</p><h1>Bring your agents<br>to the table.</h1><p>Give each agent a perspective, choose a topic, and let the ideas unfold.</p></section>
+    <div id="notice" role="alert" hidden></div>
+    <div class="workspace">
+      <aside>
+        <section class="panel">
+          <div class="section-heading"><h2>Your agents</h2><span id="agent-count" class="count">0</span></div>
+          <p class="muted">Select 2-8 agents in speaking order.</p>
+          <div id="agents"></div>
+          <details id="add-agent" open>
+            <summary id="agent-form-title">+ Add an agent</summary>
+            <form id="agent-form">
+              <label for="name">Agent name</label><input id="name" maxlength="60" placeholder="e.g. The strategist" required>
+              <label for="provider">LLM provider</label><select id="provider"><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="ollama">Local Ollama</option></select>
+              <div id="ollama-url-field" hidden><label for="ollama-url">Ollama server URL</label><input id="ollama-url" type="url" maxlength="2048" placeholder="http://127.0.0.1:11434" aria-describedby="ollama-url-help" disabled><p id="ollama-url-help" class="muted small">HTTP is allowed on localhost only. Other servers require HTTPS; credentials and URL paths are not supported.</p></div>
+              <p id="provider-note" class="muted small"></p>
+              <label for="model">Model</label><input id="model" list="model-suggestions" maxlength="100" required placeholder="Model identifier"><datalist id="model-suggestions"></datalist>
+              <label for="system-prompt">Role / system prompt</label><textarea id="system-prompt" maxlength="4000" rows="3" placeholder="Describe how this agent should contribute." required>You are a helpful collaborator.</textarea>
+              <button id="save-agent" class="secondary" type="submit">Create agent</button>
+              <button id="cancel-edit" class="secondary" type="button" hidden>Cancel editing</button>
+            </form>
+          </details>
+        </section>
+        <section class="panel history"><h2>Recent conversations</h2><div id="history"></div><button id="older-history" class="secondary" hidden>Load older conversations</button></section>
+        <section class="panel"><h2>Reset workspace</h2><p class="muted small">Permanently delete all agents and conversation history, and stop any active conversation. This cannot be undone.</p><button id="reset-workspace" type="button" class="danger">Clear all data and agents</button></section>
+      </aside>
+      <section class="panel conversation">
+        <div class="section-heading"><h2>The roundtable</h2><span id="status" class="status">Ready</span><button id="save-pdf" type="button" class="secondary" title="Open the print dialog and choose Save as PDF" disabled>Save as PDF</button></div>
+        <form id="conversation-form">
+          <label for="topic">What should your agents discuss?</label>
+          <textarea id="topic" rows="3" maxlength="4000" placeholder="e.g. Design a sustainable city. Debate the trade-offs and propose a practical plan." required></textarea>
+          <div class="controls"><div><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" max="20" value="3" required></div><span class="muted small">Each agent speaks once per round.<br>Cloud models may incur API costs.</span></div>
+          <div class="actions"><button id="start" type="submit">Start conversation <span aria-hidden="true">&rarr;</span></button><button id="stop" type="button" class="danger" hidden>Stop conversation</button></div>
+        </form>
+        <div id="discussion-title"></div>
+        <div id="print-metadata" class="print-only"></div>
+        <div id="messages" role="log" aria-live="polite" aria-label="Agent conversation"><div class="empty"><div class="empty-icon" aria-hidden="true">&cir;</div><h3>A space for collective intelligence</h3><p>Add your agents and start a conversation.<br>Their responses will appear here, one turn at a time.</p></div></div>
+        <div id="thinking" class="muted small" hidden>Agent is thinking...</div>
+      </section>
+    </div>
+    <footer>Private local workspace &middot; Cloud agents send discussion text to their provider. Ollama runs locally.</footer>
+  </main>
+</body>
+</html>
