@@ -12,7 +12,7 @@ h1 { font-size: clamp(32px, 4vw, 46px); letter-spacing: -1.8px; line-height: 1.1
 .intro > p:last-child { color: var(--muted); font-size: 15px; }
 .workspace { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; }
 .panel { background: #fff; padding: 24px; border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 4px 18px #233d2c03; }
-aside { display: grid; gap: 20px; }
+aside { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 20px; }
 h2 { font-size: 17px; margin: 0; letter-spacing: -.3px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .count, .status { border-radius: 20px; background: #eff4ee; padding: 5px 10px; font-size: 11px; color: var(--accent); }
