@@ -19,6 +19,8 @@ h2 { font-size: 17px; margin: 0; letter-spacing: -.3px; }
 .muted, .empty p { color: var(--muted); line-height: 1.6; }
 .small { font-size: 11px; }
 label { display: block; font-size: 12px; font-weight: 600; margin: 16px 0 7px; }
+.checkbox-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.checkbox-label input { width: 16px; height: 16px; accent-color: var(--accent); }
 input, select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: #fbfcfa; padding: 11px 12px; color: var(--ink); font: inherit; }
 textarea { resize: vertical; min-height: 75px; }
 input:focus, select:focus, textarea:focus, button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

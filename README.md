@@ -15,6 +15,8 @@ python -m pip install -r requirements.txt
 # Set only the keys for the providers you want to use.
 export OPENAI_API_KEY="<REPLACE_ME>"
 export ANTHROPIC_API_KEY="<REPLACE_ME>"
+# Required only for agents with web search enabled.
+export BRAVE_SEARCH_API_KEY="<REPLACE_ME>"
 
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
@@ -52,6 +54,16 @@ Optional environment variables:
    provider may still incur charges.
 5. Reopen recent conversations from the sidebar, or load older conversations.
    Edit an agent to change its model, role, or Ollama URL for future conversations.
+
+### Web search
+
+Check **Enable web search** when creating or editing an agent and set
+`BRAVE_SEARCH_API_KEY` on the server. Existing agents default to search off.
+The agent's model must support tool calling; unsupported models may return a
+provider error. The agent decides whether to search, using up to three Brave
+Web Search queries per reply, and can cite result URLs. Search uses snippets,
+not full page browsing. Brave and model provider usage may incur charges.
+Missing keys or search failures stop the conversation with an error.
 
 One conversation runs at a time, with 2-8 agents and up to 160 replies. Each
 reply is limited to 600 generated tokens and uses the original topic and the
@@ -93,8 +105,10 @@ database directory with your operating system's permissions.
 Cloud providers receive the topic, participating agents' recent replies, and
 the current agent's system prompt. Use only information you are authorized to
 send. Ollama stays local with the default URL; a custom remote URL sends prompts
-and conversation context to that server. Agents have no tool execution,
-filesystem, or browser access.
+and conversation context to that server. When web search is enabled, model-generated
+queries are sent to Brave and search results are sent to the agent's model provider;
+queries may contain discussion information. Search results are untrusted and may
+be inaccurate. Agents have no filesystem or arbitrary browser access.
 
 The app uses parameterized SQL, bounded inputs, a same-origin JSON write policy,
 request rate limits, security headers, text-only output rendering, verified TLS

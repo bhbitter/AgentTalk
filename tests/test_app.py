@@ -271,6 +271,7 @@ class AppTests(unittest.TestCase):
         with patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://localhost:9004"}):
             with TestClient(create_app(old_path)) as client:
                 self.assertIsNone(client.get("/api/agents").json()[0]["ollama_url"])
+                self.assertIs(client.get("/api/agents").json()[0]["web_search"], False)
                 self.assertEqual(client.get("/api/providers").json()[2]["default_url"], "http://localhost:9004")
                 with patch("app.generate_reply", return_value="Reply") as generate:
                     other = client.post("/api/agents", json={"name": "New", "provider": "ollama", "model": "model"}).json()
@@ -284,6 +285,27 @@ class AppTests(unittest.TestCase):
                     self.assertEqual([item["ollama_url"] for item in saved["agents"]], ["http://localhost:9004"] * 2)
                     self.assertEqual(generate.await_count, 2)
 
+    def test_web_search_setting_persists_and_requires_key_to_start(self):
+        body = {"name": "Researcher", "provider": "ollama", "model": "model", "web_search": True}
+        first = self.client.post("/api/agents", json=body).json()
+        second = self.agent("Other")
+        self.assertIs(first["web_search"], True)
+        self.assertIs(self.client.get("/api/agents").json()[0]["web_search"], True)
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": ""}):
+            response = self.client.post("/api/conversations", json={"topic": "Test", "agent_ids": [first["id"], second]})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("BRAVE_SEARCH_API_KEY", response.text)
+        self.assertEqual(self.client.get("/api/conversations").json(), [])
+        self.assertEqual(self.client.post("/api/agents", json={**body, "web_search": "true"}).status_code, 422)
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": "test"}), patch("app.generate_reply", return_value="Reply"):
+            result = self.client.post("/api/conversations", json={"topic": "Test", "agent_ids": [first["id"], second], "rounds": 1}).json()
+            saved = self.wait_done(result["id"])
+        self.assertIs(saved["agents"][0]["web_search"], True)
+        self.client.put(f'/api/agents/{first["id"]}', json={**body, "web_search": False})
+        with TestClient(create_app(self.path)) as restarted:
+            self.assertIs(restarted.get("/api/agents").json()[0]["web_search"], False)
+            self.assertIs(restarted.get(f'/api/conversations/{result["id"]}').json()["agents"][0]["web_search"], True)
+
     def test_invalid_default_url_does_not_expose_credentials(self):
         with patch.dict(os.environ, {"OLLAMA_BASE_URL": "https://user:secret@example.com"}):
             providers = self.client.get("/api/providers")
@@ -296,6 +318,94 @@ class AppTests(unittest.TestCase):
 
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_web_search_tool_exchange_for_all_providers(self):
+        calls = {
+            "openai": {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [
+                {"id": "call-1", "type": "function", "function": {"name": "web_search", "arguments": '{"query":"latest news"}'}},
+            ]}}]},
+            "claude": {"content": [{"type": "tool_use", "id": "call-1", "name": "web_search", "input": {"query": "latest news"}}]},
+            "ollama": {"message": {"role": "assistant", "content": "", "tool_calls": [
+                {"function": {"name": "web_search", "arguments": {"query": "latest news"}}},
+            ]}},
+        }
+        replies = {
+            "openai": {"choices": [{"message": {"content": "See https://example.com"}}]},
+            "claude": {"content": [{"type": "text", "text": "See https://example.com"}]},
+            "ollama": {"message": {"content": "See https://example.com"}},
+        }
+        for provider in calls:
+            with self.subTest(provider=provider):
+                requests = []
+
+                def handler(request):
+                    requests.append(request)
+                    if request.url.host == "api.search.brave.com":
+                        return httpx.Response(200, json={"web": {"results": [
+                            {"title": "News", "url": "https://example.com", "description": "A useful snippet"},
+                        ]}})
+                    return httpx.Response(200, json=calls[provider] if len(requests) == 1 else replies[provider])
+
+                agent = {"id": "a", "name": "A", "provider": provider, "model": "model", "system_prompt": "Role", "web_search": True}
+                with patch.dict(os.environ, {"OPENAI_API_KEY": "test", "ANTHROPIC_API_KEY": "test", "BRAVE_SEARCH_API_KEY": "brave"}):
+                    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                        self.assertEqual(await generate_reply(client, agent, "Topic", []), "See https://example.com")
+                self.assertEqual(len(requests), 3)
+                self.assertEqual(requests[1].url.params["q"], "latest news")
+                self.assertEqual(requests[1].headers["X-Subscription-Token"], "brave")
+                initial = json.loads(requests[0].content)
+                followup = json.loads(requests[2].content)
+                self.assertTrue(initial["tools"])
+                self.assertIn("A useful snippet", json.dumps(followup["messages"]))
+                if provider == "claude":
+                    self.assertEqual(followup["messages"][-1]["content"][0]["tool_use_id"], "call-1")
+                elif provider == "openai":
+                    self.assertEqual(followup["messages"][-1]["tool_call_id"], "call-1")
+                else:
+                    self.assertEqual(followup["messages"][-1]["tool_name"], "web_search")
+
+    async def test_web_search_failures_and_limit(self):
+        agent = {"id": "a", "name": "A", "provider": "openai", "model": "model", "system_prompt": "Role", "web_search": True}
+        tool = {"id": "call-1", "type": "function", "function": {"name": "web_search", "arguments": '{"query":"news"}'}}
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            if request.url.host == "api.search.brave.com":
+                return httpx.Response(200, json={"web": {"results": []}})
+            return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "tool_calls": [tool]}}]})
+
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test", "BRAVE_SEARCH_API_KEY": "test"}):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with self.assertRaisesRegex(ProviderError, "limit of 3"):
+                    await generate_reply(client, agent, "Topic", [])
+        self.assertEqual(sum(r.url.host == "api.search.brave.com" for r in requests), 3)
+
+        async def run_with_response(search_response):
+            def failing_handler(request):
+                if request.url.host == "api.search.brave.com":
+                    return search_response
+                return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "tool_calls": [tool]}}]})
+
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "test", "BRAVE_SEARCH_API_KEY": "test"}):
+                async with httpx.AsyncClient(transport=httpx.MockTransport(failing_handler)) as client:
+                    with self.assertRaises(ProviderError) as error:
+                        await generate_reply(client, agent, "Topic", [])
+                    self.assertNotIn("secret", str(error.exception))
+                    return str(error.exception)
+
+        self.assertIn("HTTP 401", await run_with_response(httpx.Response(401, json={"secret": "secret"})))
+        self.assertIn("invalid response", await run_with_response(httpx.Response(200, json={"web": {"results": "bad"}})))
+
+    async def test_unexpected_and_invalid_tool_calls_are_rejected(self):
+        for enabled, arguments in [(False, '{"query":"news"}'), (True, '{"query":""}'), (True, '{"query":1}')]:
+            with self.subTest(enabled=enabled, arguments=arguments):
+                agent = {"id": "a", "name": "A", "provider": "openai", "model": "model", "system_prompt": "Role", "web_search": enabled}
+                reply = {"choices": [{"message": {"tool_calls": [{"id": "1", "function": {"name": "web_search", "arguments": arguments}}]}}]}
+                with patch.dict(os.environ, {"OPENAI_API_KEY": "test", "BRAVE_SEARCH_API_KEY": "test"}):
+                    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=reply))) as client:
+                        with self.assertRaisesRegex(ProviderError, "invalid response"):
+                            await generate_reply(client, agent, "Topic", [])
+
     async def test_all_provider_payloads_and_response_parsing(self):
         cases = [
             ("openai", {"choices": [{"message": {"content": "OpenAI reply"}}]}, "OpenAI reply"),

@@ -104,6 +104,7 @@ function editAgent(agent) {
   $("model").value = agent.model;
   $("ollama-url").value = agent.ollama_url || providers.find((item) => item.id === "ollama")?.default_url || "";
   $("system-prompt").value = agent.system_prompt;
+  $("web-search").checked = agent.web_search;
   $("agent-form-title").textContent = "Edit agent";
   $("save-agent").textContent = "Save changes";
   $("cancel-edit").hidden = false;
@@ -240,6 +241,7 @@ $("agent-form").addEventListener("submit", async (event) => {
       name: $("name").value, provider: $("provider").value,
       model: $("model").value, system_prompt: $("system-prompt").value,
       ollama_url: $("provider").value === "ollama" ? $("ollama-url").value : null,
+      web_search: $("web-search").checked,
     });
     if (!editingId && selected.length < 8) selected.push(agent.id);
     resetAgentForm();

@@ -27,6 +27,8 @@
               <p id="provider-note" class="muted small"></p>
               <label for="model">Model</label><input id="model" list="model-suggestions" maxlength="100" required placeholder="Model identifier"><datalist id="model-suggestions"></datalist>
               <label for="system-prompt">Role / system prompt</label><textarea id="system-prompt" maxlength="4000" rows="3" placeholder="Describe how this agent should contribute." required>You are a helpful collaborator.</textarea>
+              <label class="checkbox-label" for="web-search"><input id="web-search" type="checkbox" aria-describedby="web-search-help"> Enable web search</label>
+              <p id="web-search-help" class="muted small">Requires a Brave Search API key and a model that supports tool calling. Search queries are sent to Brave and may incur costs.</p>
               <button id="save-agent" class="secondary" type="submit">Create agent</button>
               <button id="cancel-edit" class="secondary" type="button" hidden>Cancel editing</button>
             </form>
@@ -49,7 +51,7 @@
         <div id="thinking" class="muted small" hidden>Agent is thinking...</div>
       </section>
     </div>
-    <footer>Private local workspace &middot; Cloud agents send discussion text to their provider. Ollama runs locally.</footer>
+    <footer>Private local workspace &middot; Cloud agents send discussion text to their provider. Enabled web searches send queries to Brave.</footer>
   </main>
 </body>
 </html>
